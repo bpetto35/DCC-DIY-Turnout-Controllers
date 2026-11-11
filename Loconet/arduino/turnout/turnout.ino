@@ -33,7 +33,7 @@ struct Turnout {
   uint8_t buttonPin;
   uint8_t ledPin;
   int buttonState;
-  int swState;
+  int turnState;
   unsigned long timestamp;
 };
 
@@ -66,6 +66,14 @@ First receive a discovery with a single ArticleNumber/DeviceClass
 -> all successive write or read apply only on the selected turnout
 -> stop to write/read after the prog is off
 */
+
+int addressToIndexHelper(int address){
+  for (int tidx=0; tidx<4; tidx++) {
+    if (address == deviceInfo.turnoutAddresses[tidx])
+      return tidx;
+  }
+  return -1;
+}
 
 
 void setup() {
@@ -103,19 +111,19 @@ void setup() {
         Serial.println(tmp);
     });
   locoParser.onSwitchRequest([] (uint16_t address, bool output, bool direction)
-    {
-        Serial.print("Switch Request: ");
-        Serial.print(address, DEC);
-        Serial.print(':');
-        Serial.print(direction ? "Closed" : "Thrown");
-        Serial.print(" - ");
-        Serial.println(output ? "On" : "Off");
-    });
+   {
+       Serial.print("Switch Request: ");
+       Serial.print(address, DEC);
+       Serial.print(':');
+       Serial.print(direction ? "Closed" : "Thrown");
+       Serial.print(" - ");
+       Serial.println(output ? "On" : "Off");
+   });
   locoParser.onSwitchReport([] (uint16_t address, bool state, bool sensor)
     {
         Serial.print("Switch/Sensor Report: ");
         Serial.print(address, DEC);
-        Serial.print(':');
+        Serial.print(": ");
         Serial.print(sensor ? "Switch" : "Aux");
         Serial.print(" - ");
         Serial.println(state ? "Active" : "Inactive");
@@ -127,13 +135,35 @@ void setup() {
         Serial.print(" - ");
         Serial.println(state ? "Active" : "Inactive");
     });
+  locoParser.onSwitchState([] (uint16_t address, bool output, bool direction)
+    {
+        Serial.print("Switch ");
+        Serial.print(address, DEC);
+        Serial.print(": ");
+        Serial.print(direction ? "Closed" : "Thrown");
+        Serial.print(" - ");
+        Serial.println(output ? "On" : "Off");
+
+        // int turnoutIdx = addressToIndexHelper(address);
+        // if (turnoutIdx > 0) {
+        //   int newState = (direction == 1) ? HIGH : LOW;
+        //   if (newState != turnouts[turnoutIdx].turnState) {
+        //     turnouts[turnoutIdx].turnState = newState;
+        //     digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
+        //   }
+        // }
+    });
 
   // init the pin for each turnout
   for (int turnoutIdx=0; turnoutIdx<4; turnoutIdx++) {
-    pinMode(turnouts[turnoutIdx].buttonPin, INPUT);
+    pinMode(turnouts[turnoutIdx].buttonPin, INPUT_PULLUP);
     digitalWrite(turnouts[turnoutIdx].buttonPin, HIGH); // Write the button is HIGH when released, make test the LOW in the loop() for pressed
     pinMode(turnouts[turnoutIdx].ledPin, OUTPUT);
-    reportSwitch(&locoBus, deviceInfo.turnoutAddresses[turnoutIdx]);
+    Serial.print(turnoutIdx, DEC);
+    Serial.print(": Switch: ");
+    Serial.print(deviceInfo.turnoutAddresses[turnoutIdx], DEC);
+    Serial.println(" Report");
+    reportSwitchState(&locoBus, deviceInfo.turnoutAddresses[turnoutIdx], 0, (turnouts[turnoutIdx].turnState == LOW ? 1 : 0));
   }
 
   Serial.println("Init done");
@@ -151,11 +181,16 @@ void loop() {
       if (turnouts[turnoutIdx].buttonState == LOW) {
         // change the state of the relay and the led
         turnouts[turnoutIdx].timestamp = now;
-        Serial.print(turnoutIdx);
-        Serial.println(" -- Turnout toggling");
-        turnouts[turnoutIdx].swState = (turnouts[turnoutIdx].swState == LOW) ? HIGH : LOW;
-        //digitalWrite(turnouts[turnoutIdx].relayLedPin, turnouts[turnoutIdx].relayState);
-        locoParser.send(OPC_SW_REQ, deviceInfo.turnoutAddresses[turnoutIdx], turnouts[turnoutIdx].swState == HIGH);
+        Serial.print(turnoutIdx, DEC);
+        Serial.print(": Address: ");
+        Serial.print(deviceInfo.turnoutAddresses[turnoutIdx], DEC);
+        Serial.print(" toggling to ");
+        turnouts[turnoutIdx].turnState = (turnouts[turnoutIdx].turnState == LOW) ? HIGH : LOW;
+        Serial.println((turnouts[turnoutIdx].turnState == LOW) ? "Closed" : "Thrown");
+        digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
+        requestSwitch(&locoBus, deviceInfo.turnoutAddresses[turnoutIdx], 1, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
+        delay(6);
+        requestSwitch(&locoBus, deviceInfo.turnoutAddresses[turnoutIdx], 0, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
       }
     }
   }
