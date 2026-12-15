@@ -4,9 +4,11 @@
 #include <LocoNet2.h>
 #include <LocoNetStreamUnoR4.h>
 #include <ln_opc.h>
+#include <LocoNetSVCV.h>
 
 
 // constant
+#define LNCV_ARTICLE     1301
 #define BUTTON_THRESHOLD 1000
 
 // PIN assign
@@ -56,6 +58,7 @@ DEVICE_INFO deviceInfo;
 
 LocoNetBus locoBus;
 LocoNetDispatcher locoParser(&locoBus);
+LocoNetCV locoCV(locoParser);
 LocoNetStreamUnoR4 locoDevice(&Serial1, &locoBus);
 
 /*
@@ -80,7 +83,7 @@ void setup() {
   // put your setup code here, to run once:
   deviceInfo.deviceId = 1;
   // read eeprom for JMRI info
-  if (EEPROM.length() ) {
+  if (EEPROM.length()) {
     // read data
     EEPROM.get(0, deviceInfo);
     if (deviceInfo.tag != EEPROM_ID_SIGN) {
@@ -102,7 +105,7 @@ void setup() {
   //locoDevice.setAddress(deviceInfo.deviceId);
   locoDevice.start();
 
-  // init the callbacks
+  // init the callbacks for the parser
   locoParser.onPacket(CALLBACK_FOR_ALL_OPCODES, [] (const lnMsg *rxPacket)
     {
         char tmp[100];
@@ -154,16 +157,49 @@ void setup() {
         // }
     });
 
+  // init the callbacks for LNCV
+  locoCV.onProgrammingStart([] (uint16_t& artNr, uint16_t& modAddr)
+    {
+      Serial.print("Programming Start: ");
+      Serial.print(artNr, DEC);
+      Serial.print(':');
+      Serial.println(modAddr, DEC);
+      return (artNr - LNCV_ARTICLE);
+    });
+  locoCV.onProgrammingStop([] (uint16_t artNr, uint16_t modAddr)
+    {
+      Serial.print("Programming Stop: ");
+      Serial.print(artNr, DEC);
+      Serial.print(':');
+      Serial.println(modAddr, DEC);
+      return (artNr - LNCV_ARTICLE);
+    });
+  locoCV.onCVRead([] (uint16_t artNr, uint16_t cv, uint16_t& value)
+    {
+      Serial.print("CV read: ");
+      Serial.print(artNr, DEC);
+      Serial.print(':');
+      Serial.print(cv, DEC);
+      Serial.print(':');
+      Serial.println(value, DEC);
+      return (artNr - LNCV_ARTICLE);
+    });
+  locoCV.onCVWrite([] (uint16_t artNr, uint16_t cv, uint16_t value)
+    {
+      Serial.print("CV write: ");
+      Serial.print(artNr, DEC);
+      Serial.print(':');
+      Serial.print(cv, DEC);
+      Serial.print(':');
+      Serial.println(value, DEC);
+      return (artNr - LNCV_ARTICLE);
+    });
+
   // init the pin for each turnout
   for (int turnoutIdx=0; turnoutIdx<4; turnoutIdx++) {
     pinMode(turnouts[turnoutIdx].buttonPin, INPUT_PULLUP);
     digitalWrite(turnouts[turnoutIdx].buttonPin, HIGH); // Write the button is HIGH when released, make test the LOW in the loop() for pressed
     pinMode(turnouts[turnoutIdx].ledPin, OUTPUT);
-    Serial.print(turnoutIdx, DEC);
-    Serial.print(": Switch: ");
-    Serial.print(deviceInfo.turnoutAddresses[turnoutIdx], DEC);
-    Serial.println(" Report");
-    reportSwitchState(&locoBus, deviceInfo.turnoutAddresses[turnoutIdx], 0, (turnouts[turnoutIdx].turnState == LOW ? 1 : 0));
   }
 
   Serial.println("Init done");
