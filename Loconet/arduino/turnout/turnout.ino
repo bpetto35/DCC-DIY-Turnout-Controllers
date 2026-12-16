@@ -50,7 +50,7 @@ Turnout turnouts[4] = {
 struct ARTICLE_INFO {
   uint16_t  address;
   uint8_t   enable;
-  uint8_t   dummy;
+  uint8_t   writeled;
 };
 
 struct DEVICE_INFO {
@@ -104,6 +104,10 @@ void setup() {
       deviceInfo.turnout[1].enable  = 0;
       deviceInfo.turnout[2].enable  = 0;
       deviceInfo.turnout[3].enable  = 0;
+      deviceInfo.turnout[0].writeled = 0;
+      deviceInfo.turnout[1].writeled = 0;
+      deviceInfo.turnout[2].writeled = 0;
+      deviceInfo.turnout[3].writeled = 0;
     } 
   }
 
@@ -176,6 +180,10 @@ void setup() {
           value = deviceInfo.turnout[programmedTurnout].enable;
           return 0;
         }
+        if (cv == 2) {
+          value = deviceInfo.turnout[programmedTurnout].writeled;
+          return 0;
+        }
       }
       return -1;
     });
@@ -186,6 +194,12 @@ void setup() {
       Serial.print(': ');
       Serial.println(value, DEC);
       if (0 == (artNr - LNCV_ARTICLE) && programmedTurnout >= 0) {
+        if (cv == 2) {
+          deviceInfo.turnout[programmedTurnout].writeled = value;
+          // write the deviceInfo on the EEPROM
+          EEPROM.put(0, deviceInfo);
+          return 0;
+        }
         if (cv == 1) {
           deviceInfo.turnout[programmedTurnout].enable = value;
           // write the deviceInfo on the EEPROM
@@ -231,7 +245,8 @@ void loop() {
         Serial.print(" toggling to ");
         turnouts[turnoutIdx].turnState = (turnouts[turnoutIdx].turnState == LOW) ? HIGH : LOW;
         Serial.println((turnouts[turnoutIdx].turnState == LOW) ? "Closed" : "Thrown");
-        // digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
+        if (deviceInfo.turnout[turnoutIdx].writeled)
+          digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
         if (deviceInfo.turnout[turnoutIdx].enable) {
           requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 1, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
           delay(6);
