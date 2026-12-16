@@ -234,9 +234,11 @@ void loop() {
         turnouts[turnoutIdx].turnState = (turnouts[turnoutIdx].turnState == LOW) ? HIGH : LOW;
         Serial.println((turnouts[turnoutIdx].turnState == LOW) ? "Closed" : "Thrown");
         digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
-        requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 1, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
-        delay(6);
-        requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 0, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
+        if (deviceInfo.turnout[turnoutIdx].enable) {
+          requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 1, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
+          delay(6);
+          requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 0, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
+        }
       }
     }
   }
