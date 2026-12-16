@@ -47,11 +47,17 @@ Turnout turnouts[4] = {
   { T4_BUTTON_PIN, T4_LED_PIN, HIGH, LOW, 0 },
 };
 
+struct ARTICLE_INFO {
+  uint16_t  address;
+  uint8_t   enable;
+  uint8_t   dummy;
+};
+
 struct DEVICE_INFO {
   uint32_t tag;
   uint32_t version;
   uint32_t deviceId;
-  uint16_t turnoutAddresses[4]; 
+  ARTICLE_INFO turnout[4];
 };
 
 DEVICE_INFO deviceInfo;
@@ -70,9 +76,11 @@ First receive a discovery with a single ArticleNumber/DeviceClass
 -> stop to write/read after the prog is off
 */
 
+int programmedTurnout = -1;
+
 int addressToIndexHelper(int address){
   for (int tidx=0; tidx<4; tidx++) {
-    if (address == deviceInfo.turnoutAddresses[tidx])
+    if (address == deviceInfo.turnout[tidx].address)
       return tidx;
   }
   return -1;
@@ -88,10 +96,14 @@ void setup() {
     EEPROM.get(0, deviceInfo);
     if (deviceInfo.tag != EEPROM_ID_SIGN) {
       deviceInfo.deviceId = 1;
-      deviceInfo.turnoutAddresses[0] = 1;
-      deviceInfo.turnoutAddresses[1] = 2;
-      deviceInfo.turnoutAddresses[2] = 3;
-      deviceInfo.turnoutAddresses[3] = 4;
+      deviceInfo.turnout[0].address = 1;
+      deviceInfo.turnout[1].address = 2;
+      deviceInfo.turnout[2].address = 3;
+      deviceInfo.turnout[3].address = 4;
+      deviceInfo.turnout[0].enable  = 0;
+      deviceInfo.turnout[1].enable  = 0;
+      deviceInfo.turnout[2].enable  = 0;
+      deviceInfo.turnout[3].enable  = 0;
     } 
   }
 
@@ -101,8 +113,7 @@ void setup() {
   while(!Serial && maxWaitLoops--)
     delay(20);
 
-  Serial.println("Init Loconet Uno R4 device");
-  //locoDevice.setAddress(deviceInfo.deviceId);
+  Serial.println("Init CMD Loconet Uno R4 device");
   locoDevice.start();
 
   // init the callbacks for the parser
@@ -113,31 +124,6 @@ void setup() {
         Serial.print("onPacket: ");
         Serial.println(tmp);
     });
-  locoParser.onSwitchRequest([] (uint16_t address, bool output, bool direction)
-   {
-       Serial.print("Switch Request: ");
-       Serial.print(address, DEC);
-       Serial.print(':');
-       Serial.print(direction ? "Closed" : "Thrown");
-       Serial.print(" - ");
-       Serial.println(output ? "On" : "Off");
-   });
-  locoParser.onSwitchReport([] (uint16_t address, bool state, bool sensor)
-    {
-        Serial.print("Switch/Sensor Report: ");
-        Serial.print(address, DEC);
-        Serial.print(": ");
-        Serial.print(sensor ? "Switch" : "Aux");
-        Serial.print(" - ");
-        Serial.println(state ? "Active" : "Inactive");
-    });
-  locoParser.onSensorChange([] (uint16_t address, bool state)
-    {
-        Serial.print("Sensor: ");
-        Serial.print(address, DEC);
-        Serial.print(" - ");
-        Serial.println(state ? "Active" : "Inactive");
-    });
   locoParser.onSwitchState([] (uint16_t address, bool output, bool direction)
     {
         Serial.print("Switch ");
@@ -147,52 +133,76 @@ void setup() {
         Serial.print(" - ");
         Serial.println(output ? "On" : "Off");
 
-        // int turnoutIdx = addressToIndexHelper(address);
-        // if (turnoutIdx > 0) {
-        //   int newState = (direction == 1) ? HIGH : LOW;
-        //   if (newState != turnouts[turnoutIdx].turnState) {
-        //     turnouts[turnoutIdx].turnState = newState;
-        //     digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
-        //   }
-        // }
+        int turnoutIdx = addressToIndexHelper(address);
+        if (turnoutIdx > 0) {
+          int newState = (direction == 1) ? HIGH : LOW;
+          if (newState != turnouts[turnoutIdx].turnState) {
+            turnouts[turnoutIdx].turnState = newState;
+            digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
+          }
+        }
     });
 
   // init the callbacks for LNCV
   locoCV.onProgrammingStart([] (uint16_t& artNr, uint16_t& modAddr)
     {
       Serial.print("Programming Start: ");
-      Serial.print(artNr, DEC);
-      Serial.print(':');
       Serial.println(modAddr, DEC);
-      return (artNr - LNCV_ARTICLE);
+
+      programmedTurnout = -1; // erase an old unfinish request
+      if (0 == (artNr - LNCV_ARTICLE)) {
+        programmedTurnout = addressToIndexHelper(modAddr);
+      }
+      return (programmedTurnout >= 0 ? 0 : -1);
     });
   locoCV.onProgrammingStop([] (uint16_t artNr, uint16_t modAddr)
     {
       Serial.print("Programming Stop: ");
-      Serial.print(artNr, DEC);
-      Serial.print(':');
       Serial.println(modAddr, DEC);
-      return (artNr - LNCV_ARTICLE);
+      if (0 == (artNr - LNCV_ARTICLE) && programmedTurnout >= 0) {
+        programmedTurnout = -1;
+        return 0;
+      }
+      return -1;
     });
   locoCV.onCVRead([] (uint16_t artNr, uint16_t cv, uint16_t& value)
     {
       Serial.print("CV read: ");
-      Serial.print(artNr, DEC);
-      Serial.print(':');
-      Serial.print(cv, DEC);
-      Serial.print(':');
-      Serial.println(value, DEC);
-      return (artNr - LNCV_ARTICLE);
+      Serial.println(cv, DEC);
+      if (0 == (artNr - LNCV_ARTICLE) && programmedTurnout >= 0) {
+        if (cv == 0) {
+          value = deviceInfo.turnout[programmedTurnout].address;
+          return 0;
+        }
+        if (cv == 1) {
+          value = deviceInfo.turnout[programmedTurnout].enable;
+          return 0;
+        }
+      }
+      return -1;
     });
   locoCV.onCVWrite([] (uint16_t artNr, uint16_t cv, uint16_t value)
     {
       Serial.print("CV write: ");
-      Serial.print(artNr, DEC);
-      Serial.print(':');
       Serial.print(cv, DEC);
-      Serial.print(':');
+      Serial.print(': ');
       Serial.println(value, DEC);
-      return (artNr - LNCV_ARTICLE);
+      if (0 == (artNr - LNCV_ARTICLE) && programmedTurnout >= 0) {
+        if (cv == 1) {
+          deviceInfo.turnout[programmedTurnout].enable = value;
+          // write the deviceInfo on the EEPROM
+          EEPROM.put(0, deviceInfo);
+          return 0;
+        }
+        if (cv == 0) {
+          deviceInfo.turnout[programmedTurnout].address = value;
+          // write the deviceInfo on the EEPROM
+          EEPROM.put(0, deviceInfo);
+          return 0;
+        }
+        return -1;
+      }
+      return -1;
     });
 
   // init the pin for each turnout
@@ -219,14 +229,14 @@ void loop() {
         turnouts[turnoutIdx].timestamp = now;
         Serial.print(turnoutIdx, DEC);
         Serial.print(": Address: ");
-        Serial.print(deviceInfo.turnoutAddresses[turnoutIdx], DEC);
+        Serial.print(deviceInfo.turnout[turnoutIdx].address, DEC);
         Serial.print(" toggling to ");
         turnouts[turnoutIdx].turnState = (turnouts[turnoutIdx].turnState == LOW) ? HIGH : LOW;
         Serial.println((turnouts[turnoutIdx].turnState == LOW) ? "Closed" : "Thrown");
         digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
-        requestSwitch(&locoBus, deviceInfo.turnoutAddresses[turnoutIdx], 1, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
+        requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 1, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
         delay(6);
-        requestSwitch(&locoBus, deviceInfo.turnoutAddresses[turnoutIdx], 0, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
+        requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 0, turnouts[turnoutIdx].turnState == LOW ? 1 : 0);
       }
     }
   }
