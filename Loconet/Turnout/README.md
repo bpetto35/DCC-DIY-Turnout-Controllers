@@ -25,6 +25,7 @@ Supports up to 4 pairs of LED
 | D9  | LED state Turnout #2  |
 | D10  | LED state Turnout #3  |
 | D11  | LED state Turnout #4  |
+| D13  | LED fault in board  |
 
 ## Loconet operation
 - Send OPC_SW_REQ when input is pressed to toggle the associated Loconet Turnout or Switch state
