@@ -110,22 +110,7 @@ void setup() {
       deviceInfo.turnout[2].writeled = 0;
       deviceInfo.turnout[3].writeled = 0;
       EEPROM.put(0, deviceInfo);
-    } 
-  } else {
-      deviceInfo.tag = EEPROM_ID_SIGN;
-      deviceInfo.deviceId = 1;
-      deviceInfo.turnout[0].address = 1;
-      deviceInfo.turnout[1].address = 2;
-      deviceInfo.turnout[2].address = 3;
-      deviceInfo.turnout[3].address = 4;
-      deviceInfo.turnout[0].enable  = 0;
-      deviceInfo.turnout[1].enable  = 0;
-      deviceInfo.turnout[2].enable  = 0;
-      deviceInfo.turnout[3].enable  = 0;
-      deviceInfo.turnout[0].writeled = 0;
-      deviceInfo.turnout[1].writeled = 0;
-      deviceInfo.turnout[2].writeled = 0;
-      deviceInfo.turnout[3].writeled = 0;    
+    }     
   }
 
   // init serial
