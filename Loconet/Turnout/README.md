@@ -17,10 +17,10 @@ Supports up to 4 pairs of LED
 
 | Pin  | Function |
 | ------------- | ------------- |
-| D4  | Button Turnout #1  |
-| D5  | Button Turnout #2  |
-| D6  | Button Turnout #3  |
-| D7  | Button Turnout #4  |
+| D7  | Button Turnout #1  |
+| D6  | Button Turnout #2  |
+| D5  | Button Turnout #3  |
+| D4  | Button Turnout #4  |
 | D8  | LED state Turnout #1  |
 | D9  | LED state Turnout #2  |
 | D10  | LED state Turnout #3  |
