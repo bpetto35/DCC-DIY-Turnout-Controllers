@@ -1,10 +1,7 @@
 // Include EEPROM
 #include <EEPROM.h>
-// Include Loconet interface
-#include <LocoNet2.h>
-#include <LocoNetStreamUnoR4.h>
-#include <ln_opc.h>
-#include <LocoNetSVCV.h>
+// Include Loconet wrapper interface
+#include "LnUnoR4Wrapper.h"
 
 
 // constant
@@ -68,10 +65,7 @@ struct DEVICE_INFO {
 
 DEVICE_INFO deviceInfo;
 
-LocoNetBus locoBus;
-LocoNetDispatcher locoParser(&locoBus);
-LocoNetCV locoCV(locoParser);
-LocoNetStreamUnoR4 locoDevice(&Serial1, &locoBus);
+LnUnoR4Wrapper locoWrapper(&Serial1, A0, A1);
 
 /*
 LNCV work:
@@ -126,17 +120,17 @@ void setup() {
     delay(20);
 
   Serial.println("Init CMD Loconet Uno R4 device");
-  locoDevice.start();
+  locoWrapper.begin();
 
   // init the callbacks for the parser
-  locoParser.onPacket(CALLBACK_FOR_ALL_OPCODES, [] (const lnMsg *rxPacket)
+  locoWrapper.onPacket(CALLBACK_FOR_ALL_OPCODES, [] (const lnMsg *rxPacket)
     {
         char tmp[100];
         formatMsg(*rxPacket, tmp, sizeof (tmp));
         Serial.print("onPacket: ");
         Serial.println(tmp);
     });
-  locoParser.onSwitchState([] (uint16_t address, bool output, bool direction)
+  locoWrapper.onSwitchState([] (uint16_t address, bool output, bool direction)
     {
         Serial.print("Switch state ");
         Serial.print(address, DEC);
@@ -152,7 +146,7 @@ void setup() {
           digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
         }
     });
-  locoParser.onSwitchReport([] (uint16_t address, bool output, bool direction)
+  locoWrapper.onSwitchReport([] (uint16_t address, bool output, bool direction)
     {
         Serial.print("Switch report ");
         Serial.print(address, DEC);
@@ -171,7 +165,7 @@ void setup() {
 
 
   // init the callbacks for LNCV
-  locoCV.onProgrammingStart([] (uint16_t& artNr, uint16_t& modAddr)
+  locoWrapper.onProgrammingStart([] (uint16_t& artNr, uint16_t& modAddr)
     {
       Serial.print("Programming Start: ");
       Serial.println(modAddr, DEC);
@@ -182,7 +176,7 @@ void setup() {
       }
       return (programmedTurnout >= 0 ? 0 : -1);
     });
-  locoCV.onProgrammingStop([] (uint16_t artNr, uint16_t modAddr)
+  locoWrapper.onProgrammingStop([] (uint16_t artNr, uint16_t modAddr)
     {
       Serial.print("Programming Stop: ");
       Serial.println(modAddr, DEC);
@@ -192,7 +186,7 @@ void setup() {
       }
       return -1;
     });
-  locoCV.onCVRead([] (uint16_t artNr, uint16_t cv, uint16_t& value)
+  locoWrapper.onCVRead([] (uint16_t artNr, uint16_t cv, uint16_t& value)
     {
       Serial.print("CV read: ");
       Serial.println(cv, DEC);
@@ -212,7 +206,7 @@ void setup() {
       }
       return -1;
     });
-  locoCV.onCVWrite([] (uint16_t artNr, uint16_t cv, uint16_t value)
+  locoWrapper.onCVWrite([] (uint16_t artNr, uint16_t cv, uint16_t value)
     {
       Serial.print("CV write: ");
       Serial.print(cv, DEC);
@@ -254,7 +248,7 @@ void setup() {
 
 void loop() {
   unsigned long now = millis();
-  locoDevice.process();
+  locoWrapper.process(now);
 
   // for each turnout, read the button
   for (int turnoutIdx=0; turnoutIdx<4; turnoutIdx++) {
@@ -273,9 +267,9 @@ void loop() {
         if (deviceInfo.turnout[turnoutIdx].writeled)
           digitalWrite(turnouts[turnoutIdx].ledPin, turnouts[turnoutIdx].turnState);
         if (deviceInfo.turnout[turnoutIdx].enable) {
-          requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 1, signalToLnDirection[turnouts[turnoutIdx].turnState]);
+          locoWrapper.requestSwitch(deviceInfo.turnout[turnoutIdx].address, 1, signalToLnDirection[turnouts[turnoutIdx].turnState]);
           delay(6);
-          requestSwitch(&locoBus, deviceInfo.turnout[turnoutIdx].address, 0, signalToLnDirection[turnouts[turnoutIdx].turnState]);
+          locoWrapper.requestSwitch(deviceInfo.turnout[turnoutIdx].address, 0, signalToLnDirection[turnouts[turnoutIdx].turnState]);
         }
       }
     }

@@ -8,21 +8,18 @@
  * The loop will run the process and callback for the LocoNetBus and, if any data present
  * on the Serial, broadcast them over the LocoNetBus
  */
-#include <LocoNet2.h>
-#include <LocoNetStreamUnoR4.h>
+#include "LnUnoR4Wrapper.h"
 
 #define JMRI_LNET_BAUD 57600
 
 LocoNetMessageBuffer lnSerialSend;
 
-LocoNetBus locoBus;
-LocoNetDispatcher locoParser(&locoBus);
-LocoNetStreamUnoR4 locoSerial(&Serial1, &locoBus);
+LnUnoR4Wrapper locoWrapper(&Serial1, A0, A1);
 
 void setup() {
     Serial.begin(JMRI_LNET_BAUD);
-    locoSerial.start();
-    locoParser.onPacket(CALLBACK_FOR_ALL_OPCODES, [] (const lnMsg *rxPacket)
+    locoWrapper.begin();
+    locoWrapper.onPacket(CALLBACK_FOR_ALL_OPCODES, [] (const lnMsg *rxPacket)
     {
         uint8_t msgLen = rxPacket->length();
         for (uint8_t x = 0; x < msgLen; x++)
@@ -31,13 +28,14 @@ void setup() {
 }
 
 void loop() {
-    locoSerial.process();
+    uint32_t now = millis();
+    locoWrapper.process(now);
 
     while (Serial.available()) {
         uint8_t newByte = Serial.read() & 0xFF; 
         LnMsg * rxPacket = lnSerialSend.addByte (newByte);
         if (rxPacket != nullptr) {
-            locoBus.broadcast (*rxPacket);
+            locoWrapper.broadcast(*rxPacket);
             break;
         }
     }
