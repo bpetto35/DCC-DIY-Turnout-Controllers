@@ -21,3 +21,21 @@ arduino-cli compile --libraries "$HOME/Arduino/libraries,Loconet/arduino/LnUnoR4
 ```
 arduino-cli upload --verbose --port $SERIAL_DEV --fqbn arduino:renesas_uno:minima Loconet/arduino/turnout
 ```
+
+## Files
+### LnUnoR4WrapperLib
+A custom lib to create Loconet2 objects and manage their lifecycles.
+1. Hide all Loconet2 classes
+2. Implement the RX/TX activity
+
+### Leader
+A sketch read and write Loconet2 messages from/to the Serial1 and the Serial of the UNO R4
+
+### Turnout
+A sketch responsible to perform under the Track Control Panel with LEDs and buttons
+
+### Pilot
+A sketch responsible to pilot KATO Unitrack turnout
+
+### Tests
+Various sketches to validate the board realisation
